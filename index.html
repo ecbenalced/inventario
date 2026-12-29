@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f2937">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>Inventario Fantasías</title>
+<style>
+  :root{--bg:#f4f5f7;--card:#fff;--ink:#111827;--muted:#6b7280;--line:#e5e7eb;--ok:#047857;--warn:#b45309;--bad:#b91c1c;--alm:#1d4ed8}
+  body.alm2{--alm:#c2410c}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  button,input,select,textarea{font:inherit}
+  .hidden{display:none!important}
+  header.top{position:sticky;top:0;z-index:5;background:var(--alm);color:#fff;padding:10px 14px calc(10px) 14px}
+  header.top .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  header.top .alm{font-weight:700;font-size:20px}
+  header.top .who{font-size:13px;opacity:.9}
+  .sync{font-size:12px;background:rgba(255,255,255,.2);border-radius:99px;padding:3px 9px;white-space:nowrap}
+  nav.tabs{display:flex;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:62px;z-index:4}
+  nav.tabs button{flex:1;border:0;background:none;padding:12px 4px;font-weight:600;color:var(--muted);border-bottom:3px solid transparent}
+  nav.tabs button.on{color:var(--alm);border-bottom-color:var(--alm)}
+  main{padding:12px;max-width:640px;margin:0 auto}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+  label{display:block;font-size:13px;color:var(--muted);margin:8px 0 4px}
+  input,select,textarea{width:100%;padding:12px;border:1px solid #d1d5db;border-radius:10px;background:#fff}
+  .btn{display:block;width:100%;padding:14px;border:0;border-radius:10px;background:var(--alm);color:#fff;font-weight:700;margin-top:10px}
+  .btn.sec{background:#fff;color:var(--ink);border:1px solid #d1d5db}
+  .btn.warn{background:var(--warn)}
+  .btn.small{display:inline-block;width:auto;padding:8px 12px;margin:0}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .almopt{padding:18px 10px;border-radius:12px;border:2px solid #d1d5db;background:#fff;font-weight:700;font-size:17px}
+  .almopt.a1.on{border-color:#1d4ed8;background:#dbeafe}
+  .almopt.a2.on{border-color:#c2410c;background:#ffedd5}
+  .cam{position:relative;background:#000;border-radius:12px;overflow:hidden;aspect-ratio:4/3}
+  .cam video{width:100%;height:100%;object-fit:cover;display:block}
+  .cam .guide{position:absolute;left:10%;right:10%;top:38%;height:24%;border:2px solid rgba(255,255,255,.8);border-radius:8px}
+  .cam .msg{position:absolute;inset:auto 0 0 0;color:#fff;font-size:13px;text-align:center;padding:6px;background:rgba(0,0,0,.45)}
+  .prod .name{font-size:19px;font-weight:700}
+  .prod .meta{color:var(--muted);font-size:13px}
+  .qty{font-size:34px;text-align:center;font-weight:700;padding:10px}
+  .alert{border-radius:10px;padding:10px 12px;margin-top:10px;font-size:14px}
+  .alert.info{background:#eff6ff;border:1px solid #bfdbfe}
+  .alert.warn{background:#fffbeb;border:1px solid #fcd34d}
+  .alert.bad{background:#fef2f2;border:1px solid #fca5a5}
+  .list{list-style:none;margin:0;padding:0}
+  .list li{padding:10px 4px;border-bottom:1px solid var(--line)}
+  .list li:last-child{border-bottom:0}
+  .list li.tap{cursor:pointer}
+  .small{font-size:13px;color:var(--muted)}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+  .stats b{display:block;font-size:24px}
+  .seg{display:flex;gap:6px;margin-bottom:8px}
+  .seg button{flex:1;padding:10px;border-radius:10px;border:1px solid #d1d5db;background:#fff;font-weight:600}
+  .seg button.on{background:var(--alm);color:#fff;border-color:var(--alm)}
+  #toast{position:fixed;left:12px;right:12px;bottom:16px;z-index:10;background:#111827;color:#fff;border-radius:12px;padding:14px;text-align:center;font-weight:600;transition:opacity .3s}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  td,th{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}
+  td.n,th.n{text-align:right}
+  .demo{background:#fef3c7;color:#92400e;text-align:center;font-size:13px;padding:6px}
+</style>
+</head>
+<body>
+<div id="demo" class="demo hidden">Modo prueba: sin conexión a Supabase. Los conteos quedan solo en este celular.</div>
+
+<!-- ============ INGRESO ============ -->
+<section id="login">
+  <main>
+    <div class="card">
+      <h2 style="margin:0 0 4px">Inventario Fantasías</h2>
+      <div class="small">Levantamiento de stock</div>
+      <label for="lgNombre">Tu nombre</label>
+      <input id="lgNombre" autocomplete="name" placeholder="Ej.: Ana">
+      <label for="lgPin">PIN del negocio</label>
+      <input id="lgPin" type="password" inputmode="numeric" maxlength="8">
+      <label>Almacén donde vas a trabajar</label>
+      <div class="grid2">
+        <button class="almopt a1" data-alm="Fantasías I">Fantasías I</button>
+        <button class="almopt a2" data-alm="Fantasías II">Fantasías II</button>
+      </div>
+      <button class="btn" id="lgEntrar">Entrar</button>
+      <div id="lgErr" class="alert bad hidden"></div>
+      <div id="lgCat" class="small" style="margin-top:10px">Cargando catálogo…</div>
+    </div>
+  </main>
+</section>
+
+<!-- ============ APP ============ -->
+<section id="app" class="hidden">
+  <header class="top">
+    <div class="row">
+      <div><div class="alm" id="hdAlm"></div><div class="who" id="hdWho"></div></div>
+      <div style="text-align:right">
+        <div class="sync" id="hdSync">…</div>
+        <button class="btn small sec" id="hdSalir" style="margin-top:6px;padding:4px 10px;font-size:12px">Cambiar</button>
+      </div>
+    </div>
+  </header>
+  <nav class="tabs">
+    <button data-tab="contar" class="on">Contar</button>
+    <button data-tab="mov">Recepción / Traspaso</button>
+    <button data-tab="avance">Avance</button>
+  </nav>
+
+  <!-- CONTAR -->
+  <main id="tab-contar">
+    <div class="card">
+      <label for="zonaSel" style="margin-top:0">Zona donde estás contando</label>
+      <select id="zonaSel"></select>
+      <div id="zonaNuevaBox" class="hidden">
+        <input id="zonaNueva" placeholder="Ej.: Pared izquierda, Bodega, Vitrina caja" style="margin-top:8px">
+        <div class="grid2"><button class="btn sec" id="zonaCancel">Cancelar</button><button class="btn" id="zonaOk">Crear zona</button></div>
+      </div>
+    </div>
+
+    <div class="card" id="scanCard">
+      <div class="cam" id="camBox">
+        <video id="video" playsinline muted></video>
+        <div class="guide"></div>
+        <div class="msg" id="camMsg">Cámara apagada</div>
+      </div>
+      <button class="btn" id="camBtn">Activar cámara</button>
+      <label for="buscar">O busca por nombre o código</label>
+      <input id="buscar" placeholder="Ej.: globo rojo, 0213, 7861…" autocomplete="off">
+      <ul class="list" id="buscarRes"></ul>
+    </div>
+
+    <!-- producto encontrado -->
+    <div class="card hidden" id="prodCard">
+      <div class="prod">
+        <div class="name" id="pNombre"></div>
+        <div class="meta" id="pMeta"></div>
+      </div>
+      <div id="pPrev"></div>
+      <label for="pQty">Cantidad encontrada en esta zona</label>
+      <input id="pQty" class="qty" type="number" inputmode="numeric" min="0" step="1">
+      <div id="pBotones"></div>
+      <button class="btn sec" id="pCancel">Cancelar</button>
+    </div>
+
+    <!-- varios productos con el mismo código -->
+    <div class="card hidden" id="multiCard">
+      <b>Este código corresponde a varios productos. Elige cuál es:</b>
+      <ul class="list" id="multiList"></ul>
+      <button class="btn sec" id="multiCancel">Cancelar</button>
+    </div>
+
+    <!-- código desconocido -->
+    <div class="card hidden" id="unkCard">
+      <div class="alert warn" style="margin-top:0">Código <b id="uCode"></b> no está en el catálogo.</div>
+      <button class="btn sec" id="uBuscar">Buscarlo por nombre y asociarlo</button>
+      <div id="uForm">
+        <label for="uDesc">Descripción del producto</label>
+        <input id="uDesc" placeholder="Qué es, marca, tamaño, color">
+        <label for="uQty">Cantidad encontrada</label>
+        <input id="uQty" class="qty" type="number" inputmode="numeric" min="0" step="1">
+        <label for="uFoto">Foto (opcional)</label>
+        <input id="uFoto" type="file" accept="image/*" capture="environment">
+        <button class="btn" id="uGuardar">Guardar como producto desconocido</button>
+      </div>
+      <button class="btn sec" id="uCancel">Cancelar</button>
+    </div>
+  </main>
+
+  <!-- MOVIMIENTOS -->
+  <main id="tab-mov" class="hidden">
+    <div class="card">
+      <div class="seg"><button data-mt="recepcion" class="on">Recepción de proveedor</button><button data-mt="traspaso">Traspaso a otro local</button></div>
+      <div id="mvExplica" class="small"></div>
+      <div id="mvProvBox">
+        <label for="mvProv">Proveedor</label>
+        <input id="mvProv" placeholder="Nombre del proveedor">
+      </div>
+      <label for="mvBuscar">Producto</label>
+      <input id="mvBuscar" placeholder="Nombre, código interno o código de barras" autocomplete="off">
+      <ul class="list" id="mvRes"></ul>
+      <button class="btn sec" id="mvScan">Escanear con la cámara</button>
+      <div class="cam hidden" id="mvCamBox" style="margin-top:10px">
+        <video id="mvVideo" playsinline muted></video><div class="guide"></div><div class="msg">Apunta al código</div>
+      </div>
+      <div id="mvSel" class="alert info hidden"></div>
+      <div id="mvDescBox" class="hidden">
+        <label for="mvDesc">Producto nuevo: descripción</label>
+        <input id="mvDesc" placeholder="Qué es, marca, tamaño">
+      </div>
+      <label for="mvQty">Cantidad</label>
+      <input id="mvQty" class="qty" type="number" inputmode="numeric" min="1" step="1">
+      <label for="mvNota">Nota (opcional)</label>
+      <input id="mvNota" placeholder="N.º de factura, observación">
+      <button class="btn" id="mvGuardar">Registrar</button>
+    </div>
+    <div class="card">
+      <b>Últimos movimientos</b>
+      <ul class="list" id="mvLista"></ul>
+    </div>
+  </main>
+
+  <!-- AVANCE -->
+  <main id="tab-avance" class="hidden">
+    <div class="seg" id="avSeg"><button data-av="Fantasías I">Fantasías I</button><button data-av="Fantasías II">Fantasías II</button></div>
+    <div class="card"><div class="stats">
+      <div><b id="avProd">0</b><span class="small">productos contados</span></div>
+      <div><b id="avUni">0</b><span class="small">unidades</span></div>
+      <div><b id="avUnk">0</b><span class="small">desconocidos</span></div>
+    </div></div>
+    <div class="card"><b>Por zona</b><table id="avZonas"></table></div>
+    <div class="card"><b>Por persona</b><table id="avPers"></table></div>
+    <div class="card"><b>Más vendidos que aún no se cuentan</b><div class="small">Según ventas del último año. Búscalos primero.</div><ul class="list" id="avFalta"></ul></div>
+    <div class="card"><b>Últimos registros</b><ul class="list" id="avUlt"></ul></div>
+  </main>
+</section>
+
+<div id="toast" class="hidden"></div>
+
+<script>
+/* ================== CONFIGURACIÓN ================== */
+const CONFIG = {
+  supabaseUrl: "",          // https://xxxx.supabase.co
+  supabaseKey: "",          // clave publishable / anon public
+  pinHash: "61aa01b3b3aba7f68d92e2b9eb550352d9ef050aa08ae7b74778be4ca1a619a9",
+  almacenes: ["Fantasías I", "Fantasías II"],
+  zxingUrl: "https://cdn.jsdelivr.net/npm/@zxing/library@0.21/umd/index.min.js"
+};
+const DEMO = !CONFIG.supabaseUrl || !CONFIG.supabaseKey;
+
+/* ================== UTILIDADES ================== */
+const $ = id => document.getElementById(id);
+const LS = {
+  get(k, d){ try{ const v = localStorage.getItem("inv_"+k); return v==null ? d : JSON.parse(v); }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem("inv_"+k, JSON.stringify(v)); }catch(e){ toast("El celular no tiene espacio para guardar. Sincroniza cuanto antes.", true); } }
+};
+function el(tag, attrs, ...kids){
+  const e = document.createElement(tag);
+  if (attrs) for (const [k,v] of Object.entries(attrs)){
+    if (k === "class") e.className = v; else if (k === "onclick") e.onclick = v; else e.setAttribute(k, v);
+  }
+  for (const k of kids){ if (k == null) continue; e.append(k instanceof Node ? k : String(k)); }
+  return e;
+}
+function uid(){ return (crypto.randomUUID ? crypto.randomUUID() : Date.now()+"-"+Math.random().toString(36).slice(2)); }
+function norm(s){ return (s||"").toString().normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase(); }
+function hora(iso){ const d = new Date(iso); return d.toLocaleString("es-EC",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}); }
+function fmt(n){ return (Math.round(n*100)/100).toLocaleString("es-EC"); }
+let toastT;
+function toast(msg, bad){
+  const t = $("toast"); t.textContent = msg; t.style.background = bad ? "#b91c1c" : "#111827";
+  t.classList.remove("hidden"); clearTimeout(toastT); toastT = setTimeout(()=>t.classList.add("hidden"), bad ? 4500 : 2200);
+}
+function vibrar(){ try{ navigator.vibrate && navigator.vibrate(80); }catch(e){} }
+async function sha256(s){
+  const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
+}
+
+/* ================== CATÁLOGO ================== */
+let CAT = [], BY_CODE = new Map(), BY_BAR = new Map();
+async function cargarCatalogo(){
+  try{
+    const r = await fetch("catalogo.json", {cache:"no-cache"});
+    const j = await r.json();
+    CAT = j.productos;
+  }catch(e){
+    CAT = LS.get("catalogo", []);
+    if (!CAT.length){ $("lgCat").textContent = "No se pudo cargar el catálogo. Conéctate a internet y recarga."; return; }
+  }
+  CAT.forEach((p,i)=>{
+    p.k = norm(p.n + " " + p.c + " " + p.f);
+    BY_CODE.set(norm(p.c), i);
+    for (const b of p.b){ const arr = BY_BAR.get(b) || []; if (!arr.includes(i)) arr.push(i); BY_BAR.set(b, arr); }
+  });
+  $("lgCat").textContent = "Catálogo listo: " + CAT.length.toLocaleString("es-EC") + " productos.";
+}
+function porCodigoBarras(code){
+  code = (code||"").trim();
+  const intentos = [code];
+  if (/^\d+$/.test(code)){
+    if (code.length === 13 && code[0] === "0") intentos.push(code.slice(1));
+    if (code.length === 12) intentos.push("0"+code);
+  }
+  for (const c of intentos){ const r = BY_BAR.get(c); if (r) return r.map(i=>CAT[i]); }
+  const ic = BY_CODE.get(norm(code)); if (ic != null) return [CAT[ic]];
+  return [];
+}
+function buscarTexto(q){
+  q = norm(q).trim(); if (q.length < 2) return [];
+  const exact = porCodigoBarras(q); if (exact.length) return exact;
+  const t = q.split(/\s+/);
+  const res = [];
+  for (const p of CAT){ if (t.every(x=>p.k.includes(x))) res.push(p); }
+  res.sort((a,b)=>(a.r||1e9)-(b.r||1e9));
+  return res.slice(0, 30);
+}
+
+/* ================== SESIÓN ================== */
+let S = LS.get("sesion", null);
+let almSel = S ? S.almacen : null;
+document.querySelectorAll(".almopt").forEach(b=>b.onclick=()=>{
+  almSel = b.dataset.alm; document.querySelectorAll(".almopt").forEach(x=>x.classList.toggle("on", x===b));
+});
+$("lgEntrar").onclick = async ()=>{
+  const nombre = $("lgNombre").value.trim(), pin = $("lgPin").value.trim(), err = $("lgErr");
+  err.classList.add("hidden");
+  if (!nombre){ err.textContent = "Escribe tu nombre."; err.classList.remove("hidden"); return; }
+  if (await sha256("fantasias:"+pin) !== CONFIG.pinHash){ err.textContent = "PIN incorrecto."; err.classList.remove("hidden"); return; }
+  if (!almSel){ err.textContent = "Elige el almacén."; err.classList.remove("hidden"); return; }
+  const disp = LS.get("dispositivo", null) || uid().slice(0,8); LS.set("dispositivo", disp);
+  S = {persona:nombre, pin, almacen:almSel, dispositivo:disp}; LS.set("sesion", S);
+  entrar();
+};
+$("hdSalir").onclick = ()=>{
+  if (!confirm("¿Cambiar de persona o de almacén? Lo contado ya está guardado.")) return;
+  pararCamara(); $("app").classList.add("hidden"); $("login").classList.remove("hidden");
+  $("lgNombre").value = S.persona; $("lgPin").value = "";
+};
+function entrar(){
+  $("login").classList.add("hidden"); $("app").classList.remove("hidden");
+  document.body.classList.toggle("alm2", S.almacen === CONFIG.almacenes[1]);
+  $("hdAlm").textContent = S.almacen;
+  $("hdWho").textContent = "Contando: " + S.persona;
+  avAlm = S.almacen;
+  pintarZonas(); pintarMov(); pintarSync(); sincronizar();
+}
+
+/* ================== DATOS LOCALES Y SINCRONIZACIÓN ================== */
+// DATA: lo ya confirmado por el servidor. COLA: lo que falta enviar.
+let DATA = LS.get("data", {conteos:[], movimientos:[], desconocidos:[], zonas:[]});
+let LAST = LS.get("last", {conteos:0, movimientos:0, desconocidos:0, zonas:0});
+let COLA = LS.get("cola", []);
+const COLS = {
+  conteos: "id,client_id,almacen,zona,codart,barcode,cantidad,modo,persona,dispositivo,contado_en",
+  movimientos: "id,client_id,tipo,almacen,destino,codart,barcode,descripcion,cantidad,proveedor,nota,persona,hecho_en",
+  desconocidos: "id,client_id,almacen,zona,barcode,descripcion,cantidad,persona,contado_en",
+  zonas: "id,client_id,almacen,nombre,persona,creado_en"
+};
+function registrar(tabla, row){
+  row.client_id = uid(); row.persona = S.persona; row.dispositivo = S.dispositivo;
+  COLA.push({tabla, row}); LS.set("cola", COLA);
+  pintarSync(); sincronizar();
+  return row;
+}
+// Todas las filas (servidor + pendientes) de una tabla, sin duplicados
+function filas(tabla){
+  const vistos = new Set(DATA[tabla].map(r=>r.client_id));
+  const pend = COLA.filter(c=>c.tabla===tabla && !vistos.has(c.row.client_id)).map(c=>Object.assign({_pend:true}, c.row));
+  return DATA[tabla].concat(pend);
+}
+function hdrs(extra){ return Object.assign({apikey: CONFIG.supabaseKey, "Content-Type":"application/json"}, extra||{}); }
+let sincronizando = false, errorSync = "";
+async function sincronizar(){
+  if (DEMO || sincronizando || !navigator.onLine) { pintarSync(); return; }
+  sincronizando = true;
+  try{
+    // 1) enviar pendientes
+    while (COLA.length){
+      const it = COLA[0];
+      const body = Object.assign({}, it.row, {clave: S ? S.pin : ""});
+      const r = await fetch(`${CONFIG.supabaseUrl}/rest/v1/${it.tabla}?on_conflict=client_id`, {
+        method:"POST", headers: hdrs({Prefer:"resolution=ignore-duplicates,return=minimal"}), body: JSON.stringify(body)
+      });
+      if (!r.ok){
+        const txt = await r.text();
+        if (r.status === 409 && it.tabla === "zonas"){ COLA.shift(); LS.set("cola", COLA); continue; } // zona ya creada por otro
+        errorSync = (r.status===401||r.status===403) ? "Rechazado: revisa el PIN" : "Error " + r.status;
+        console.warn("sync", r.status, txt); break;
+      }
+      COLA.shift(); LS.set("cola", COLA); errorSync = "";
+    }
+    // 2) traer lo nuevo de todos
+    for (const t of Object.keys(COLS)){
+      for (let vuelta=0; vuelta<20; vuelta++){
+        const r = await fetch(`${CONFIG.supabaseUrl}/rest/v1/${t}?select=${COLS[t]}&id=gt.${LAST[t]}&order=id.asc&limit=1000`, {headers: hdrs()});
+        if (!r.ok){ errorSync = "Error " + r.status + " al leer"; break; }
+        const rows = await r.json();
+        if (!rows.length) break;
+        DATA[t] = DATA[t].concat(rows); LAST[t] = rows[rows.length-1].id;
+        if (rows.length < 1000) break;
+      }
+    }
+    LS.set("data", DATA); LS.set("last", LAST);
+  }catch(e){ errorSync = "Sin conexión"; }
+  sincronizando = false;
+  pintarSync(); pintarZonas(); refrescarVistas();
+}
+function pintarSync(){
+  const n = COLA.length, s = $("hdSync");
+  if (DEMO){ $("demo").classList.remove("hidden"); s.textContent = n + " guardados en el celular"; return; }
+  if (errorSync && n) s.textContent = "⚠ " + n + " sin enviar · " + errorSync;
+  else if (!navigator.onLine) s.textContent = "Sin internet · " + n + " por enviar";
+  else s.textContent = n ? "Enviando " + n + "…" : "✓ Todo enviado";
+}
+window.addEventListener("online", sincronizar);
+window.addEventListener("offline", pintarSync);
+setInterval(sincronizar, 20000);
+
+/* ================== TOTALES ================== */
+// Por producto y zona, en orden de hora: "suma" agrega, "reemplazo" reemplaza lo de esa zona.
+function detalleProducto(alm, codart){
+  const rows = filas("conteos").filter(r=>r.almacen===alm && r.codart===codart).sort((a,b)=>a.contado_en.localeCompare(b.contado_en));
+  const z = new Map();
+  for (const r of rows){
+    const cur = z.get(r.zona) || {zona:r.zona, qty:0, persona:"", hora:""};
+    cur.qty = r.modo === "reemplazo" ? Number(r.cantidad) : cur.qty + Number(r.cantidad);
+    cur.persona = r.persona; cur.hora = r.contado_en; z.set(r.zona, cur);
+  }
+  const zonas = [...z.values()];
+  return {total: zonas.reduce((s,x)=>s+x.qty,0), zonas};
+}
+function resumenAlmacen(alm){
+  const prods = new Map();
+  for (const r of filas("conteos").filter(r=>r.almacen===alm && r.codart).sort((a,b)=>a.contado_en.localeCompare(b.contado_en))){
+    const p = prods.get(r.codart) || new Map();
+    const q = p.get(r.zona) || 0;
+    p.set(r.zona, r.modo === "reemplazo" ? Number(r.cantidad) : q + Number(r.cantidad));
+    prods.set(r.codart, p);
+  }
+  return prods; // codart -> Map(zona -> qty)
+}
+
+/* ================== ZONAS ================== */
+let zonaActual = LS.get("zona", "");
+function zonasDe(alm){
+  const set = new Set(filas("zonas").filter(z=>z.almacen===alm).map(z=>z.nombre));
+  filas("conteos").filter(c=>c.almacen===alm).forEach(c=>set.add(c.zona));
+  return [...set].sort((a,b)=>a.localeCompare(b,"es"));
+}
+function pintarZonas(){
+  if (!S) return;
+  const sel = $("zonaSel"), zs = zonasDe(S.almacen);
+  if (zonaActual && !zs.includes(zonaActual)) zs.push(zonaActual);
+  sel.replaceChildren(el("option",{value:""},"— Elige la zona —"), ...zs.map(z=>el("option",{value:z},z)), el("option",{value:"__nueva"},"+ Crear zona nueva"));
+  sel.value = zs.includes(zonaActual) ? zonaActual : "";
+}
+$("zonaSel").onchange = e=>{
+  if (e.target.value === "__nueva"){ $("zonaNuevaBox").classList.remove("hidden"); $("zonaNueva").focus(); return; }
+  zonaActual = e.target.value; LS.set("zona", zonaActual);
+};
+$("zonaCancel").onclick = ()=>{ $("zonaNuevaBox").classList.add("hidden"); pintarZonas(); };
+$("zonaOk").onclick = ()=>{
+  const n = $("zonaNueva").value.trim().replace(/\s+/g," ");
+  if (!n) return;
+  const existe = zonasDe(S.almacen).find(z=>norm(z)===norm(n));
+  zonaActual = existe || n; LS.set("zona", zonaActual);
+  if (!existe) registrar("zonas", {almacen:S.almacen, nombre:n});
+  $("zonaNueva").value = ""; $("zonaNuevaBox").classList.add("hidden"); pintarZonas();
+  toast("Zona: " + zonaActual);
+};
+
+/* ================== CÁMARA ================== */
+class Lector {
+  constructor(video, onCode){ this.video = video; this.onCode = onCode; this.stream = null; this.timer = null; this.zx = null; this.pausa = false; }
+  async iniciar(){
+    if ("BarcodeDetector" in window){
+      try{
+        const f = await BarcodeDetector.getSupportedFormats();
+        const want = ["ean_13","ean_8","upc_a","upc_e","code_128","code_39"].filter(x=>f.includes(x));
+        if (want.includes("ean_13")){
+          this.det = new BarcodeDetector({formats: want});
+          this.stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment", width:{ideal:1280}}, audio:false});
+          this.video.srcObject = this.stream; await this.video.play();
+          this.timer = setInterval(async ()=>{
+            if (this.pausa || this.video.readyState < 2) return;
+            try{ const r = await this.det.detect(this.video); if (r.length) this.encontrado(r[0].rawValue); }catch(e){}
+          }, 250);
+          return;
+        }
+      }catch(e){ console.warn("BarcodeDetector", e); if (e && e.name === "NotAllowedError") throw e; }
+    }
+    await cargarZXing();
+    const ZX = window.ZXing;
+    const hints = new Map();
+    hints.set(ZX.DecodeHintType.POSSIBLE_FORMATS, [ZX.BarcodeFormat.EAN_13, ZX.BarcodeFormat.EAN_8, ZX.BarcodeFormat.UPC_A, ZX.BarcodeFormat.UPC_E, ZX.BarcodeFormat.CODE_128, ZX.BarcodeFormat.CODE_39]);
+    this.zx = new ZX.BrowserMultiFormatReader(hints, 250);
+    await this.zx.decodeFromConstraints({video:{facingMode:"environment"}}, this.video, (res)=>{ if (res && !this.pausa) this.encontrado(res.getText()); });
+  }
+  encontrado(code){ this.pausa = true; vibrar(); this.onCode(code); }
+  reanudar(){ this.pausa = false; }
+  parar(){
+    clearInterval(this.timer); this.timer = null;
+    if (this.zx){ try{ this.zx.reset(); }catch(e){} this.zx = null; }
+    if (this.stream){ this.stream.getTracks().forEach(t=>t.stop()); this.stream = null; }
+    this.video.srcObject = null;
+  }
+}
+let zxPromise = null;
+function cargarZXing(){
+  if (window.ZXing) return Promise.resolve();
+  if (!zxPromise) zxPromise = new Promise((ok, mal)=>{
+    const s = document.createElement("script"); s.src = CONFIG.zxingUrl; s.onload = ok; s.onerror = ()=>{ zxPromise = null; mal(new Error("No se pudo cargar el lector")); };
+    document.head.append(s);
+  });
+  return zxPromise;
+}
+let lector = null;
+async function activarCamara(){
+  if (!zonaActual){ toast("Primero elige la zona.", true); return; }
+  $("camMsg").textContent = "Iniciando cámara…";
+  lector = new Lector($("video"), codigoLeido);
+  try{ await lector.iniciar(); $("camMsg").textContent = "Apunta al código de barras"; $("camBtn").textContent = "Apagar cámara"; }
+  catch(e){
+    lector.parar(); lector = null; $("camBtn").textContent = "Activar cámara";
+    $("camMsg").textContent = e && e.name === "NotAllowedError" ? "Permiso de cámara negado" : "No se pudo abrir la cámara";
+    toast(e && e.name === "NotAllowedError" ? "Permite el uso de la cámara en el navegador." : "No se pudo abrir la cámara. Usa la búsqueda.", true);
+  }
+}
+function pararCamara(){ if (lector){ lector.parar(); lector = null; } $("camBtn").textContent = "Activar cámara"; $("camMsg").textContent = "Cámara apagada"; }
+$("camBtn").onclick = ()=> lector ? pararCamara() : activarCamara();
+function reanudarCamara(){ if (lector){ lector.reanudar(); $("camMsg").textContent = "Apunta al código de barras"; } }
+
+/* ================== FLUJO DE CONTEO ================== */
+let actual = null; // {prod, barcode}
+function ocultarPaneles(){ ["prodCard","multiCard","unkCard"].forEach(i=>$(i).classList.add("hidden")); }
+function codigoLeido(code){
+  if (!zonaActual){ toast("Primero elige la zona.", true); reanudarCamara(); return; }
+  $("camMsg").textContent = "Leído: " + code;
+  const ps = porCodigoBarras(code);
+  ocultarPaneles();
+  if (ps.length === 1) mostrarProducto(ps[0], code);
+  else if (ps.length > 1){
+    $("multiList").replaceChildren(...ps.map(p=>el("li",{class:"tap", onclick:()=>{ ocultarPaneles(); mostrarProducto(p, code); }}, el("b",null,p.n), el("div",{class:"small"}, p.c + " · " + p.f))));
+    $("multiCard").classList.remove("hidden");
+  } else mostrarDesconocido(code);
+}
+$("multiCancel").onclick = ()=>{ ocultarPaneles(); reanudarCamara(); };
+
+function mostrarProducto(p, barcode){
+  actual = {prod:p, barcode: barcode || (p.b[0]||"")};
+  $("pNombre").textContent = p.n;
+  $("pMeta").textContent = "Código " + p.c + (p.f ? " · " + p.f : "") + (barcode ? " · " + barcode : "");
+  const d = detalleProducto(S.almacen, p.c);
+  const prev = $("pPrev"); prev.replaceChildren();
+  const enZona = d.zonas.find(z=>z.zona===zonaActual);
+  if (d.zonas.length){
+    const box = el("div",{class: enZona ? "alert warn" : "alert info"},
+      el("b",null, (enZona ? "Ya contado en esta misma zona. " : "Ya contado en este almacén. ") + "Total: " + fmt(d.total)));
+    const ul = el("ul",{class:"list"});
+    d.zonas.forEach(z=>ul.append(el("li",null, fmt(z.qty) + " en " + z.zona, el("div",{class:"small"}, "por " + z.persona + " · " + hora(z.hora)))));
+    box.append(ul); prev.append(box);
+  }
+  const bt = $("pBotones"); bt.replaceChildren();
+  if (enZona){
+    bt.append(el("div",{class:"small", style:"margin-top:8px"}, "Si son unidades distintas a las ya contadas aquí, suma. Si volviste a contar las mismas, reemplaza."));
+    bt.append(el("button",{class:"btn", onclick:()=>guardarConteo("suma")}, "Sumar a lo contado en esta zona"));
+    bt.append(el("button",{class:"btn warn", onclick:()=>guardarConteo("reemplazo")}, "Reemplazar lo de esta zona"));
+  } else bt.append(el("button",{class:"btn", onclick:()=>guardarConteo("suma")}, "Guardar"));
+  $("pQty").value = "";
+  $("prodCard").classList.remove("hidden");
+  setTimeout(()=>$("pQty").focus(), 50);
+}
+function guardarConteo(modo){
+  const q = Number($("pQty").value);
+  if ($("pQty").value === "" || !isFinite(q) || q < 0){ toast("Escribe la cantidad (0 si no hay).", true); return; }
+  if (q > 5000 && !confirm("¿Seguro? " + q + " unidades.")) return;
+  registrar("conteos", {almacen:S.almacen, zona:zonaActual, codart:actual.prod.c, barcode:actual.barcode||null, cantidad:q, modo, contado_en:new Date().toISOString()});
+  toast((modo==="reemplazo" ? "Reemplazado: " : "Guardado: ") + fmt(q) + " × " + actual.prod.n);
+  actual = null; ocultarPaneles(); $("buscar").value = ""; $("buscarRes").replaceChildren();
+  reanudarCamara(); refrescarVistas();
+}
+$("pCancel").onclick = ()=>{ actual = null; ocultarPaneles(); reanudarCamara(); };
+$("pQty").addEventListener("keydown", e=>{ if (e.key === "Enter"){ const b = $("pBotones").querySelector("button.btn"); if (b) b.click(); } });
+
+// Búsqueda manual
+let buscarT;
+$("buscar").oninput = ()=>{
+  clearTimeout(buscarT);
+  buscarT = setTimeout(()=>{
+    const res = buscarTexto($("buscar").value);
+    $("buscarRes").replaceChildren(...res.map(p=>el("li",{class:"tap", onclick:()=>{
+      if (!zonaActual){ toast("Primero elige la zona.", true); return; }
+      ocultarPaneles(); mostrarProducto(p, asociando || null);
+      if (asociando){ asociando = null; }
+      $("buscarRes").replaceChildren(); $("buscar").value = "";
+    }}, el("b",null,p.n), el("div",{class:"small"}, p.c + (p.f ? " · " + p.f : "") + (p.r && p.r <= 433 ? " · de alta venta" : "")))));
+    if (!res.length && $("buscar").value.trim().length >= 2) $("buscarRes").append(el("li",{class:"small"},"Sin resultados."));
+  }, 200);
+};
+
+// Desconocidos
+let asociando = null, fotoDataUrl = null;
+function mostrarDesconocido(code){
+  $("uCode").textContent = code; $("uDesc").value = ""; $("uQty").value = ""; $("uFoto").value = ""; fotoDataUrl = null;
+  $("unkCard").dataset.code = code; $("unkCard").classList.remove("hidden");
+}
+$("uBuscar").onclick = ()=>{
+  asociando = $("unkCard").dataset.code; ocultarPaneles();
+  $("buscar").focus(); toast("Busca el producto; el código " + asociando + " quedará asociado a este conteo.");
+};
+$("uCancel").onclick = ()=>{ ocultarPaneles(); reanudarCamara(); };
+$("uFoto").onchange = async e=>{
+  const f = e.target.files[0]; if (!f) return;
+  try{ fotoDataUrl = await reducirFoto(f, 640, 0.6); toast("Foto lista"); }catch(err){ fotoDataUrl = null; toast("No se pudo procesar la foto", true); }
+};
+function reducirFoto(file, max, q){
+  return new Promise((ok, mal)=>{
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = ()=>{
+      const k = Math.min(1, max/Math.max(img.width, img.height));
+      const c = document.createElement("canvas"); c.width = Math.round(img.width*k); c.height = Math.round(img.height*k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      ok(c.toDataURL("image/jpeg", q));
+    };
+    img.onerror = mal; img.src = url;
+  });
+}
+$("uGuardar").onclick = ()=>{
+  const d = $("uDesc").value.trim(), q = Number($("uQty").value);
+  if (!d){ toast("Describe el producto.", true); return; }
+  if ($("uQty").value === "" || !isFinite(q) || q < 0){ toast("Escribe la cantidad.", true); return; }
+  registrar("desconocidos", {almacen:S.almacen, zona:zonaActual, barcode:$("unkCard").dataset.code||null, descripcion:d, cantidad:q, foto:fotoDataUrl, contado_en:new Date().toISOString()});
+  toast("Guardado como desconocido"); ocultarPaneles(); reanudarCamara(); refrescarVistas();
+};
+
+/* ================== RECEPCIONES Y TRASPASOS ================== */
+let mvTipo = "recepcion", mvProd = null, mvCode = null, mvLector = null;
+function otroAlmacen(){ return CONFIG.almacenes.find(a=>a!==S.almacen); }
+function pintarMovTipo(){
+  document.querySelectorAll("[data-mt]").forEach(b=>b.classList.toggle("on", b.dataset.mt===mvTipo));
+  $("mvProvBox").classList.toggle("hidden", mvTipo!=="recepcion");
+  $("mvExplica").textContent = mvTipo==="recepcion"
+    ? "Mercadería que llega de un proveedor a " + S.almacen + ". Regístrala antes de ponerla en percha."
+    : "Mercadería que sale de " + S.almacen + " hacia " + otroAlmacen() + ".";
+}
+document.querySelectorAll("[data-mt]").forEach(b=>b.onclick=()=>{ mvTipo = b.dataset.mt; pintarMovTipo(); });
+function elegirMov(p, code){
+  mvProd = p; mvCode = code || (p && p.b[0]) || null;
+  const s = $("mvSel"); s.classList.remove("hidden");
+  if (p){ s.replaceChildren(el("b",null,p.n), el("div",{class:"small"}, "Código " + p.c)); $("mvDescBox").classList.add("hidden"); }
+  else { s.replaceChildren(el("b",null,"Producto nuevo (código " + (code||"sin código") + ")")); $("mvDescBox").classList.remove("hidden"); $("mvDesc").focus(); }
+  $("mvRes").replaceChildren(); $("mvBuscar").value = "";
+  if (p) $("mvQty").focus();
+}
+let mvT;
+$("mvBuscar").oninput = ()=>{
+  clearTimeout(mvT);
+  mvT = setTimeout(()=>{
+    const q = $("mvBuscar").value, res = buscarTexto(q);
+    const items = res.map(p=>el("li",{class:"tap", onclick:()=>elegirMov(p, null)}, el("b",null,p.n), el("div",{class:"small"}, p.c + (p.f? " · "+p.f : ""))));
+    if (q.trim().length >= 2) items.push(el("li",{class:"tap", onclick:()=>elegirMov(null, /^\d{6,}$/.test(q.trim()) ? q.trim() : null)}, el("b",null,"+ Es un producto nuevo, no está en la lista")));
+    $("mvRes").replaceChildren(...items);
+  }, 200);
+};
+$("mvScan").onclick = async ()=>{
+  if (mvLector){ mvLector.parar(); mvLector = null; $("mvCamBox").classList.add("hidden"); $("mvScan").textContent = "Escanear con la cámara"; return; }
+  $("mvCamBox").classList.remove("hidden"); $("mvScan").textContent = "Cerrar cámara";
+  mvLector = new Lector($("mvVideo"), code=>{
+    const ps = porCodigoBarras(code);
+    mvLector.parar(); mvLector = null; $("mvCamBox").classList.add("hidden"); $("mvScan").textContent = "Escanear con la cámara";
+    if (ps.length >= 1) elegirMov(ps[0], code); else elegirMov(null, code);
+    if (ps.length > 1) toast("Ese código tiene varios productos; verifica el nombre.", true);
+  });
+  try{ await mvLector.iniciar(); }catch(e){ mvLector.parar(); mvLector = null; $("mvCamBox").classList.add("hidden"); $("mvScan").textContent = "Escanear con la cámara"; toast("No se pudo abrir la cámara.", true); }
+};
+$("mvGuardar").onclick = ()=>{
+  const q = Number($("mvQty").value);
+  if (!mvProd && !mvCode && !$("mvDesc").value.trim()){ toast("Elige el producto.", true); return; }
+  if (!mvProd && !$("mvDesc").value.trim()){ toast("Describe el producto nuevo.", true); return; }
+  if (!isFinite(q) || q <= 0){ toast("Escribe la cantidad.", true); return; }
+  if (mvTipo==="recepcion" && !$("mvProv").value.trim()){ toast("Escribe el proveedor.", true); return; }
+  registrar("movimientos", {
+    tipo: mvTipo, almacen: S.almacen, destino: mvTipo==="traspaso" ? otroAlmacen() : null,
+    codart: mvProd ? mvProd.c : null, barcode: mvCode, descripcion: mvProd ? mvProd.n : $("mvDesc").value.trim(),
+    cantidad: q, proveedor: mvTipo==="recepcion" ? $("mvProv").value.trim() : null, nota: $("mvNota").value.trim() || null,
+    hecho_en: new Date().toISOString()
+  });
+  toast(mvTipo==="recepcion" ? "Recepción registrada" : "Traspaso registrado");
+  mvProd = null; mvCode = null; $("mvSel").classList.add("hidden"); $("mvDescBox").classList.add("hidden");
+  $("mvDesc").value = ""; $("mvQty").value = ""; $("mvNota").value = "";
+  pintarMov();
+};
+function pintarMov(){
+  if (!S) return;
+  pintarMovTipo();
+  const rows = filas("movimientos").filter(m=>m.almacen===S.almacen || m.destino===S.almacen)
+    .sort((a,b)=>b.hecho_en.localeCompare(a.hecho_en)).slice(0,30);
+  $("mvLista").replaceChildren(...rows.map(m=>el("li",null,
+    el("b",null, fmt(m.cantidad) + " × " + (m.descripcion || m.codart)),
+    el("div",{class:"small"}, (m.tipo==="recepcion" ? "Recepción en " + m.almacen + " · " + (m.proveedor||"") : "Traspaso " + m.almacen + " → " + m.destino)
+      + " · " + m.persona + " · " + hora(m.hecho_en) + (m._pend ? " · por enviar" : "")))));
+  if (!rows.length) $("mvLista").append(el("li",{class:"small"},"Aún no hay movimientos."));
+}
+
+/* ================== AVANCE ================== */
+let avAlm = null;
+document.querySelectorAll("[data-av]").forEach(b=>b.onclick=()=>{ avAlm = b.dataset.av; pintarAvance(); });
+function pintarAvance(){
+  if (!avAlm) return;
+  document.querySelectorAll("[data-av]").forEach(b=>b.classList.toggle("on", b.dataset.av===avAlm));
+  const prods = resumenAlmacen(avAlm);
+  let uni = 0; const zonas = new Map();
+  for (const [cod, zm] of prods) for (const [z, q] of zm){ uni += q; const x = zonas.get(z) || {p:0,u:0}; x.p++; x.u += q; zonas.set(z, x); }
+  const unk = filas("desconocidos").filter(d=>d.almacen===avAlm);
+  $("avProd").textContent = prods.size.toLocaleString("es-EC");
+  $("avUni").textContent = fmt(uni);
+  $("avUnk").textContent = unk.length;
+  $("avZonas").replaceChildren(el("tr",null, el("th",null,"Zona"), el("th",{class:"n"},"Productos"), el("th",{class:"n"},"Unidades")),
+    ...[...zonas].sort((a,b)=>a[0].localeCompare(b[0],"es")).map(([z,x])=>el("tr",null, el("td",null,z), el("td",{class:"n"},x.p), el("td",{class:"n"},fmt(x.u)))));
+  const pers = new Map();
+  filas("conteos").filter(c=>c.almacen===avAlm).forEach(c=>pers.set(c.persona, (pers.get(c.persona)||0)+1));
+  $("avPers").replaceChildren(el("tr",null, el("th",null,"Persona"), el("th",{class:"n"},"Registros")),
+    ...[...pers].sort((a,b)=>b[1]-a[1]).map(([p,n])=>el("tr",null, el("td",null,p), el("td",{class:"n"},n))));
+  const falta = CAT.filter(p=>p.r && p.r <= 433 && !prods.has(p.c)).sort((a,b)=>a.r-b.r);
+  $("avFalta").replaceChildren(el("li",{class:"small"}, falta.length + " de los 433 más vendidos sin contar"),
+    ...falta.slice(0,40).map(p=>el("li",null, el("b",null,p.n), el("div",{class:"small"}, p.c + (p.f ? " · " + p.f : "")))));
+  const ult = filas("conteos").filter(c=>c.almacen===avAlm).sort((a,b)=>b.contado_en.localeCompare(a.contado_en)).slice(0,30);
+  const nombre = c=>{ const i = BY_CODE.get(norm(c)); return i!=null ? CAT[i].n : c; };
+  $("avUlt").replaceChildren(...ult.map(c=>el("li",null,
+    el("b",null, fmt(c.cantidad) + " × " + nombre(c.codart) + (c.modo==="reemplazo" ? " (reemplazo)" : "")),
+    el("div",{class:"small"}, c.zona + " · " + c.persona + " · " + hora(c.contado_en) + (c._pend ? " · por enviar" : "")))));
+}
+function refrescarVistas(){
+  if (!S) return;
+  if (!$("tab-avance").classList.contains("hidden")) pintarAvance();
+  if (!$("tab-mov").classList.contains("hidden")) pintarMov();
+}
+
+/* ================== PESTAÑAS ================== */
+document.querySelectorAll("nav.tabs button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll("nav.tabs button").forEach(x=>x.classList.toggle("on", x===b));
+  ["contar","mov","avance"].forEach(t=>$("tab-"+t).classList.toggle("hidden", t!==b.dataset.tab));
+  if (b.dataset.tab !== "contar") pararCamara();
+  if (b.dataset.tab !== "mov" && mvLector){ mvLector.parar(); mvLector = null; $("mvCamBox").classList.add("hidden"); $("mvScan").textContent = "Escanear con la cámara"; }
+  if (b.dataset.tab === "avance") pintarAvance();
+  if (b.dataset.tab === "mov") pintarMov();
+});
+
+/* ================== INICIO ================== */
+(async ()=>{
+  if (DEMO) $("demo").classList.remove("hidden");
+  await cargarCatalogo();
+  if (S){ $("lgNombre").value = S.persona; document.querySelectorAll(".almopt").forEach(x=>x.classList.toggle("on", x.dataset.alm===S.almacen)); entrar(); }
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
+})();
+</script>
+</body>
+</html>
