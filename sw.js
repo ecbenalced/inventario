@@ -1,5 +1,5 @@
 // Guarda la app y el catálogo en el celular para que abra sin internet.
-const CACHE = "inventario-v1";
+const CACHE = "inventario-v2";
 const BASE = ["./", "index.html", "catalogo.json", "manifest.json", "icon.svg"];
 const ZXING = "https://cdn.jsdelivr.net/npm/@zxing/library@0.21/umd/index.min.js";
 

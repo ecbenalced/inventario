@@ -60,6 +60,15 @@
   td,th{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}
   td.n,th.n{text-align:right}
   .demo{background:#fef3c7;color:#92400e;text-align:center;font-size:13px;padding:6px}
+  #flash{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;color:#fff;pointer-events:none;transition:opacity .25s}
+  #flash.ok{background:rgba(4,120,87,.94)} #flash.no{background:rgba(185,28,28,.94)} #flash.multi{background:rgba(180,83,9,.94)}
+  #flash .ico{font-size:72px;line-height:1} #flash .t1{font-size:15px;font-weight:700;letter-spacing:.08em;margin-top:8px}
+  #flash .t2{font-size:28px;font-weight:800;margin-top:10px;line-height:1.15} #flash .t3{font-size:16px;margin-top:10px;opacity:.95}
+  #prodCard{border:3px solid var(--ok)}
+  #prodCard .okbar{background:var(--ok);color:#fff;margin:-14px -14px 12px;padding:8px 14px;border-radius:9px 9px 0 0;font-weight:700;font-size:14px}
+  .prod .name{font-size:26px;line-height:1.15}
+  .prod .code{font-size:20px;font-weight:700;margin-top:6px}
+  .ver{font-size:10px;opacity:.75}
 </style>
 </head>
 <body>
@@ -91,7 +100,7 @@
 <section id="app" class="hidden">
   <header class="top">
     <div class="row">
-      <div><div class="alm" id="hdAlm"></div><div class="who" id="hdWho"></div></div>
+      <div><div class="alm" id="hdAlm"></div><div class="who" id="hdWho"></div><div class="ver">versión 2</div></div>
       <div style="text-align:right">
         <div class="sync" id="hdSync">…</div>
         <button class="btn small sec" id="hdSalir" style="margin-top:6px;padding:4px 10px;font-size:12px">Cambiar</button>
@@ -129,8 +138,10 @@
 
     <!-- producto encontrado -->
     <div class="card hidden" id="prodCard">
+      <div class="okbar">✓ PRODUCTO ENCONTRADO</div>
       <div class="prod">
         <div class="name" id="pNombre"></div>
+        <div class="code" id="pCode"></div>
         <div class="meta" id="pMeta"></div>
       </div>
       <div id="pPrev"></div>
@@ -213,12 +224,13 @@
 </section>
 
 <div id="toast" class="hidden"></div>
+<div id="flash" class="hidden"><div class="ico" id="flIco"></div><div class="t1" id="flT1"></div><div class="t2" id="flT2"></div><div class="t3" id="flT3"></div></div>
 
 <script>
 /* ================== CONFIGURACIÓN ================== */
 const CONFIG = {
-  supabaseUrl: "",          // https://xxxx.supabase.co
-  supabaseKey: "",          // clave publishable / anon public
+  supabaseUrl: "https://taxbpdxqvuibgclhwwzb.supabase.co",          // https://xxxx.supabase.co
+  supabaseKey: "sb_publishable_LphlS9a5m_0EHRsSGiToqA_u1D06fTi",          // clave publishable / anon public
   pinHash: "61aa01b3b3aba7f68d92e2b9eb550352d9ef050aa08ae7b74778be4ca1a619a9",
   almacenes: ["Fantasías I", "Fantasías II"],
   zxingUrl: "https://cdn.jsdelivr.net/npm/@zxing/library@0.21/umd/index.min.js"
@@ -248,19 +260,41 @@ function toast(msg, bad){
   const t = $("toast"); t.textContent = msg; t.style.background = bad ? "#b91c1c" : "#111827";
   t.classList.remove("hidden"); clearTimeout(toastT); toastT = setTimeout(()=>t.classList.add("hidden"), bad ? 4500 : 2200);
 }
-function vibrar(){ try{ navigator.vibrate && navigator.vibrate(80); }catch(e){} }
+function vibrar(p){ try{ navigator.vibrate && navigator.vibrate(p||80); }catch(e){} }
+let AC = null;
+function audioListo(){ try{ AC = AC || new (window.AudioContext||window.webkitAudioContext)(); if (AC.state === "suspended") AC.resume(); }catch(e){} }
+document.addEventListener("pointerdown", audioListo, {once:false, passive:true});
+function tono(frec, ms, inicio){
+  if (!AC) return; const t0 = AC.currentTime + (inicio||0)/1000;
+  const o = AC.createOscillator(), g = AC.createGain(); o.type = "square"; o.frequency.value = frec;
+  g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.25, t0+0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0+ms/1000);
+  o.connect(g).connect(AC.destination); o.start(t0); o.stop(t0+ms/1000+0.02);
+}
+function sonido(tipo){
+  try{
+    if (tipo === "ok"){ tono(1046, 120); tono(1568, 160, 130); vibrar(90); }
+    else if (tipo === "multi"){ tono(880, 140); tono(880, 140, 200); vibrar([80,60,80]); }
+    else { tono(220, 380); vibrar([250,100,250]); }
+  }catch(e){}
+}
+let flashT;
+function destello(tipo, ico, t1, t2, t3){
+  const f = $("flash"); f.className = tipo;
+  $("flIco").textContent = ico; $("flT1").textContent = t1; $("flT2").textContent = t2 || ""; $("flT3").textContent = t3 || "";
+  clearTimeout(flashT); flashT = setTimeout(()=>f.classList.add("hidden"), tipo === "ok" ? 1300 : 1800);
+}
 async function sha256(s){
   const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
   return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
 }
 
 /* ================== CATÁLOGO ================== */
-let CAT = [], BY_CODE = new Map(), BY_BAR = new Map();
+let CAT = [], BY_CODE = new Map(), BY_BAR = new Map(), TOP = 432;
 async function cargarCatalogo(){
   try{
     const r = await fetch("catalogo.json", {cache:"no-cache"});
     const j = await r.json();
-    CAT = j.productos;
+    CAT = j.productos; TOP = j.top80 || 432;
   }catch(e){
     CAT = LS.get("catalogo", []);
     if (!CAT.length){ $("lgCat").textContent = "No se pudo cargar el catálogo. Conéctate a internet y recarga."; return; }
@@ -510,16 +544,20 @@ function reanudarCamara(){ if (lector){ lector.reanudar(); $("camMsg").textConte
 
 /* ================== FLUJO DE CONTEO ================== */
 let actual = null; // {prod, barcode}
-function ocultarPaneles(){ ["prodCard","multiCard","unkCard"].forEach(i=>$(i).classList.add("hidden")); }
+function ocultarPaneles(){ ["prodCard","multiCard","unkCard"].forEach(i=>$(i).classList.add("hidden")); $("scanCard").classList.remove("hidden"); }
+function mostrarPanel(id){ $(id).classList.remove("hidden"); $("scanCard").classList.add("hidden"); window.scrollTo({top:0, behavior:"smooth"}); }
 function codigoLeido(code){
   if (!zonaActual){ toast("Primero elige la zona.", true); reanudarCamara(); return; }
   $("camMsg").textContent = "Leído: " + code;
   const ps = porCodigoBarras(code);
   ocultarPaneles();
+  if (ps.length === 1){ sonido("ok"); destello("ok", "✓", "PRODUCTO ENCONTRADO", ps[0].n, "Código " + ps[0].c + " · " + code); }
+  else if (ps.length > 1){ sonido("multi"); destello("multi", "?", "VARIOS PRODUCTOS CON ESTE CÓDIGO", "Elige cuál es", code); }
+  else { sonido("no"); destello("no", "✕", "CÓDIGO NO ENCONTRADO", code, "Búscalo por nombre o regístralo"); }
   if (ps.length === 1) mostrarProducto(ps[0], code);
   else if (ps.length > 1){
     $("multiList").replaceChildren(...ps.map(p=>el("li",{class:"tap", onclick:()=>{ ocultarPaneles(); mostrarProducto(p, code); }}, el("b",null,p.n), el("div",{class:"small"}, p.c + " · " + p.f))));
-    $("multiCard").classList.remove("hidden");
+    mostrarPanel("multiCard");
   } else mostrarDesconocido(code);
 }
 $("multiCancel").onclick = ()=>{ ocultarPaneles(); reanudarCamara(); };
@@ -527,7 +565,8 @@ $("multiCancel").onclick = ()=>{ ocultarPaneles(); reanudarCamara(); };
 function mostrarProducto(p, barcode){
   actual = {prod:p, barcode: barcode || (p.b[0]||"")};
   $("pNombre").textContent = p.n;
-  $("pMeta").textContent = "Código " + p.c + (p.f ? " · " + p.f : "") + (barcode ? " · " + barcode : "");
+  $("pCode").textContent = "Código " + p.c;
+  $("pMeta").textContent = (p.f ? p.f + " · " : "") + (barcode ? "Barras " + barcode : "");
   const d = detalleProducto(S.almacen, p.c);
   const prev = $("pPrev"); prev.replaceChildren();
   const enZona = d.zonas.find(z=>z.zona===zonaActual);
@@ -545,8 +584,8 @@ function mostrarProducto(p, barcode){
     bt.append(el("button",{class:"btn warn", onclick:()=>guardarConteo("reemplazo")}, "Reemplazar lo de esta zona"));
   } else bt.append(el("button",{class:"btn", onclick:()=>guardarConteo("suma")}, "Guardar"));
   $("pQty").value = "";
-  $("prodCard").classList.remove("hidden");
-  setTimeout(()=>$("pQty").focus(), 50);
+  mostrarPanel("prodCard");
+  setTimeout(()=>$("pQty").focus(), 350);
 }
 function guardarConteo(modo){
   const q = Number($("pQty").value);
@@ -571,7 +610,7 @@ $("buscar").oninput = ()=>{
       ocultarPaneles(); mostrarProducto(p, asociando || null);
       if (asociando){ asociando = null; }
       $("buscarRes").replaceChildren(); $("buscar").value = "";
-    }}, el("b",null,p.n), el("div",{class:"small"}, p.c + (p.f ? " · " + p.f : "") + (p.r && p.r <= 433 ? " · de alta venta" : "")))));
+    }}, el("b",null,p.n), el("div",{class:"small"}, p.c + (p.f ? " · " + p.f : "") + (p.r && p.r <= TOP ? " · de alta venta" : "")))));
     if (!res.length && $("buscar").value.trim().length >= 2) $("buscarRes").append(el("li",{class:"small"},"Sin resultados."));
   }, 200);
 };
@@ -580,7 +619,7 @@ $("buscar").oninput = ()=>{
 let asociando = null, fotoDataUrl = null;
 function mostrarDesconocido(code){
   $("uCode").textContent = code; $("uDesc").value = ""; $("uQty").value = ""; $("uFoto").value = ""; fotoDataUrl = null;
-  $("unkCard").dataset.code = code; $("unkCard").classList.remove("hidden");
+  $("unkCard").dataset.code = code; mostrarPanel("unkCard");
 }
 $("uBuscar").onclick = ()=>{
   asociando = $("unkCard").dataset.code; ocultarPaneles();
@@ -699,8 +738,8 @@ function pintarAvance(){
   filas("conteos").filter(c=>c.almacen===avAlm).forEach(c=>pers.set(c.persona, (pers.get(c.persona)||0)+1));
   $("avPers").replaceChildren(el("tr",null, el("th",null,"Persona"), el("th",{class:"n"},"Registros")),
     ...[...pers].sort((a,b)=>b[1]-a[1]).map(([p,n])=>el("tr",null, el("td",null,p), el("td",{class:"n"},n))));
-  const falta = CAT.filter(p=>p.r && p.r <= 433 && !prods.has(p.c)).sort((a,b)=>a.r-b.r);
-  $("avFalta").replaceChildren(el("li",{class:"small"}, falta.length + " de los 433 más vendidos sin contar"),
+  const falta = CAT.filter(p=>p.r && p.r <= TOP && !prods.has(p.c)).sort((a,b)=>a.r-b.r);
+  $("avFalta").replaceChildren(el("li",{class:"small"}, falta.length + " de los " + TOP + " más vendidos sin contar"),
     ...falta.slice(0,40).map(p=>el("li",null, el("b",null,p.n), el("div",{class:"small"}, p.c + (p.f ? " · " + p.f : "")))));
   const ult = filas("conteos").filter(c=>c.almacen===avAlm).sort((a,b)=>b.contado_en.localeCompare(a.contado_en)).slice(0,30);
   const nombre = c=>{ const i = BY_CODE.get(norm(c)); return i!=null ? CAT[i].n : c; };
