@@ -100,7 +100,7 @@
 <section id="app" class="hidden">
   <header class="top">
     <div class="row">
-      <div><div class="alm" id="hdAlm"></div><div class="who" id="hdWho"></div><div class="ver">versión 2</div></div>
+      <div><div class="alm" id="hdAlm"></div><div class="who" id="hdWho"></div><div class="ver">versión 3</div></div>
       <div style="text-align:right">
         <div class="sync" id="hdSync">…</div>
         <button class="btn small sec" id="hdSalir" style="margin-top:6px;padding:4px 10px;font-size:12px">Cambiar</button>
@@ -109,7 +109,7 @@
   </header>
   <nav class="tabs">
     <button data-tab="contar" class="on">Contar</button>
-    <button data-tab="mov">Recepción / Traspaso</button>
+    <button data-tab="mov">Recepción / Traspaso<span id="badge"></span></button>
     <button data-tab="avance">Avance</button>
   </nav>
 
@@ -201,6 +201,11 @@
       <label for="mvNota">Nota (opcional)</label>
       <input id="mvNota" placeholder="N.º de factura, observación">
       <button class="btn" id="mvGuardar">Registrar</button>
+    </div>
+    <div class="card" id="porRecibirCard">
+      <b>Traspasos por recibir</b>
+      <div class="small">Mercadería enviada a este local. Confírmala cuando llegue, antes de ponerla en percha.</div>
+      <ul class="list" id="porRecibir"></ul>
     </div>
     <div class="card">
       <b>Últimos movimientos</b>
@@ -364,7 +369,7 @@ let LAST = LS.get("last", {conteos:0, movimientos:0, desconocidos:0, zonas:0});
 let COLA = LS.get("cola", []);
 const COLS = {
   conteos: "id,client_id,almacen,zona,codart,barcode,cantidad,modo,persona,dispositivo,contado_en",
-  movimientos: "id,client_id,tipo,almacen,destino,codart,barcode,descripcion,cantidad,proveedor,nota,persona,hecho_en",
+  movimientos: "id,client_id,tipo,almacen,destino,codart,barcode,descripcion,cantidad,proveedor,nota,persona,hecho_en,ref_traspaso",
   desconocidos: "id,client_id,almacen,zona,barcode,descripcion,cantidad,persona,contado_en",
   zonas: "id,client_id,almacen,nombre,persona,creado_en"
 };
@@ -387,19 +392,20 @@ async function sincronizar(){
   sincronizando = true;
   try{
     // 1) enviar pendientes
-    while (COLA.length){
-      const it = COLA[0];
+    errorSync = "";
+    for (const it of COLA.slice()){
       const body = Object.assign({}, it.row, {clave: S ? S.pin : ""});
       const r = await fetch(`${CONFIG.supabaseUrl}/rest/v1/${it.tabla}?on_conflict=client_id`, {
         method:"POST", headers: hdrs({Prefer:"resolution=ignore-duplicates,return=minimal"}), body: JSON.stringify(body)
       });
-      if (!r.ok){
+      if (!r.ok && !(r.status === 409 && it.tabla === "zonas")){   // 409 en zonas: otro ya la creó
         const txt = await r.text();
-        if (r.status === 409 && it.tabla === "zonas"){ COLA.shift(); LS.set("cola", COLA); continue; } // zona ya creada por otro
         errorSync = (r.status===401||r.status===403) ? "Rechazado: revisa el PIN" : "Error " + r.status;
-        console.warn("sync", r.status, txt); break;
+        console.warn("sync", r.status, txt);
+        if (r.status >= 500 || r.status === 401 || r.status === 403) break;
+        continue;                                                   // los demás registros siguen enviándose
       }
-      COLA.shift(); LS.set("cola", COLA); errorSync = "";
+      COLA = COLA.filter(x=>x !== it); LS.set("cola", COLA);
     }
     // 2) traer lo nuevo de todos
     for (const t of Object.keys(COLS)){
@@ -707,14 +713,40 @@ $("mvGuardar").onclick = ()=>{
   $("mvDesc").value = ""; $("mvQty").value = ""; $("mvNota").value = "";
   pintarMov();
 };
+function recepcionDe(t){ return filas("movimientos").find(m=>m.tipo==="recepcion_traspaso" && m.ref_traspaso===t.client_id); }
+function pendientesRecibir(){ return filas("movimientos").filter(m=>m.tipo==="traspaso" && m.destino===S.almacen && !recepcionDe(m)).sort((a,b)=>a.hecho_en.localeCompare(b.hecho_en)); }
+function pintarBadge(){ if (!S) return; const n = pendientesRecibir().length; $("badge").textContent = n ? " (" + n + ")" : ""; }
+function confirmarRecepcion(t, qty){
+  const q = Number(qty);
+  if (qty === "" || !isFinite(q) || q < 0){ toast("Escribe la cantidad que llegó.", true); return; }
+  const dif = q - Number(t.cantidad);
+  if (dif !== 0 && !confirm("Se enviaron " + fmt(t.cantidad) + " y llegaron " + fmt(q) + ". ¿Confirmar con la diferencia?")) return;
+  registrar("movimientos", {tipo:"recepcion_traspaso", almacen:S.almacen, destino:null, codart:t.codart, barcode:t.barcode, descripcion:t.descripcion,
+    cantidad:q, proveedor:null, nota: dif !== 0 ? "Enviado " + fmt(t.cantidad) + ", llegó " + fmt(q) : null, ref_traspaso:t.client_id, hecho_en:new Date().toISOString()});
+  toast("Recepción confirmada: " + fmt(q) + " × " + (t.descripcion || t.codart));
+  pintarMov();
+}
 function pintarMov(){
   if (!S) return;
-  pintarMovTipo();
+  pintarMovTipo(); pintarBadge();
+  const pend = pendientesRecibir();
+  $("porRecibir").replaceChildren(...pend.map(t=>{
+    const inp = el("input",{class:"qty", type:"number", inputmode:"numeric", min:"0", step:"1", style:"font-size:24px;padding:8px;margin-top:6px"});
+    inp.value = t.cantidad;
+    return el("li",null,
+      el("b",null, fmt(t.cantidad) + " × " + (t.descripcion || t.codart)),
+      el("div",{class:"small"}, "Desde " + t.almacen + " · envió " + t.persona + " · " + hora(t.hecho_en) + (t._pend ? " · por enviar" : "")),
+      el("label",null,"Cantidad que llegó"), inp,
+      el("button",{class:"btn", onclick:()=>confirmarRecepcion(t, inp.value)}, "Confirmar recepción"));
+  }));
+  if (!pend.length) $("porRecibir").append(el("li",{class:"small"},"No hay traspasos pendientes para " + S.almacen + "."));
   const rows = filas("movimientos").filter(m=>m.almacen===S.almacen || m.destino===S.almacen)
     .sort((a,b)=>b.hecho_en.localeCompare(a.hecho_en)).slice(0,30);
   $("mvLista").replaceChildren(...rows.map(m=>el("li",null,
     el("b",null, fmt(m.cantidad) + " × " + (m.descripcion || m.codart)),
-    el("div",{class:"small"}, (m.tipo==="recepcion" ? "Recepción en " + m.almacen + " · " + (m.proveedor||"") : "Traspaso " + m.almacen + " → " + m.destino)
+    el("div",{class:"small"}, (m.tipo==="recepcion" ? "Recepción en " + m.almacen + " · " + (m.proveedor||"")
+        : m.tipo==="recepcion_traspaso" ? "Traspaso recibido en " + m.almacen + (m.nota ? " · " + m.nota : "")
+        : "Traspaso " + m.almacen + " → " + m.destino + (recepcionDe(m) ? " · recibido" : " · pendiente de recibir"))
       + " · " + m.persona + " · " + hora(m.hecho_en) + (m._pend ? " · por enviar" : "")))));
   if (!rows.length) $("mvLista").append(el("li",{class:"small"},"Aún no hay movimientos."));
 }
@@ -749,6 +781,7 @@ function pintarAvance(){
 }
 function refrescarVistas(){
   if (!S) return;
+  pintarBadge();
   if (!$("tab-avance").classList.contains("hidden")) pintarAvance();
   if (!$("tab-mov").classList.contains("hidden")) pintarMov();
 }
